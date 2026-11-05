@@ -1,0 +1,17 @@
+name: streamline-cloudflared ## controller does not use this name, it sets name manually.
+services:
+  cloudflared:
+    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:?}
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:?}
+    deploy:
+      replicas: ${CLOUDFLARE_TUNNEL_REPLICAS:?}
+    networks:
+      streamline-network:
+        aliases:
+          - cloudflared
+
+networks:
+  streamline-network:
+    name: ${DOCKER_NETWORK_NAME:?}
+    external: true
