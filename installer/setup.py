@@ -457,8 +457,7 @@ def main():
             dsn="https://114c8b6e903dae8659fd1f9cbfd472a8@o4505629035266048.sentry-ingest.streamlineplan.com/4509401138069504",
             environment=None,
             traces_sample_rate=.0,
-            release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}",
-            send_default_pii=True
+            release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}"
         )
 
         ensure_root()
