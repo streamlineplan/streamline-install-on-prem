@@ -26,7 +26,7 @@ services:
           - controller-backend
     volumes:
       - data:/server-data
-      - controller-secrets:/controller-secrets ## Portainer API token that the controller creates for itself
+      - controller-secrets:/controller-secrets ## Portainer API token for the controller (created by the installer or by the controller itself)
     secrets:
       - portainer-password
     labels:

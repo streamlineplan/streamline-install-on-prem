@@ -264,9 +264,8 @@ def setup_portainer(dockerhub_credentials):
         print(f"Dockerhub credentials not provided, skipping dockerhub registry setup")
 
     ensure_portainer_endpoint_exists(portainer_url, jwt_token)
-    api_token = create_controller_api_token(portainer_url, jwt_token, password)
     
-    return portainer_url, jwt_token, api_token
+    return portainer_url, jwt_token, password
 
 
 def env_file_to_portainer_json(env_file_path: str):
@@ -318,7 +317,7 @@ class EnvMapping:
     controller_env: str
     should_be_logged: bool
 
-def deploy_controller_stack(portainer_url, jwt_token, api_token):
+def deploy_controller_stack(portainer_url, jwt_token, portainer_password):
     """Deploy controller stack."""
     # Check if the stack already exists in Portainer
     print(f"Checking if controller stack already exists...")
@@ -355,6 +354,7 @@ def deploy_controller_stack(portainer_url, jwt_token, api_token):
     else:
         print("Controller stack not found and will be deployed")
 
+    api_token = create_controller_api_token(portainer_url, jwt_token, portainer_password)
     write_controller_api_token(api_token)
             
     envs = env_file_to_portainer_json(f"{INSTALLER_REPO_PATH}/compose/controller/default.env")
@@ -457,16 +457,17 @@ def main():
             dsn="https://114c8b6e903dae8659fd1f9cbfd472a8@o4505629035266048.sentry-ingest.streamlineplan.com/4509401138069504",
             environment=None,
             traces_sample_rate=.0,
-            release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}"
+            release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}",
+            include_local_variables=False,
         )
 
         ensure_root()
 
         dockerhub_credentials = get_dockerhub_credentials()
 
-        portainer_url, jwt_token, api_token = setup_portainer(dockerhub_credentials)
-        
-        deploy_controller_stack(portainer_url, jwt_token, api_token)
+        portainer_url, jwt_token, portainer_password = setup_portainer(dockerhub_credentials)
+
+        deploy_controller_stack(portainer_url, jwt_token, portainer_password)
 
         controller_frontend_path = get_controller_frontend_path()
         wait_for_controller_ready(f"http://{TRAEFIK_SERVICE_NAME}:{TRAEFIK_PORT}/{controller_frontend_path}")
