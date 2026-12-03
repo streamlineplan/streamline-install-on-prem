@@ -411,8 +411,10 @@ def init_sentry():
             release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}",
             data_collection={
                 "user_info": True,
-                # Keep locals in stack traces, but filter credentials (password, token, jwt, ...).
-                "stack_frame_variables": {"mode": "denylist"},
+                # Never send local variables: request bodies, headers and env lists here
+                # carry Git, Docker Hub, Cloudflare and Portainer secrets under keys that
+                # name-based filtering can't match (e.g. {"name": ..., "value": ...}).
+                "stack_frame_variables": False,
             },
         )
     except Exception as e:
