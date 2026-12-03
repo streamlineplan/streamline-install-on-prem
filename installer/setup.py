@@ -401,15 +401,28 @@ def get_controller_frontend_path() -> str:
     CONTROLLER_ENV_PATH=f"{INSTALLER_REPO_PATH}/compose/controller/default.env"
     return dotenv_values(CONTROLLER_ENV_PATH)["CONTROLLER_FRONTEND_URL_PATH"]
 
-def main():
+def init_sentry():
+    """Error reporting is best-effort: a broken Sentry setup must never stop the install."""
     try:
         sentry_sdk.init(
             dsn="https://114c8b6e903dae8659fd1f9cbfd472a8@o4505629035266048.sentry-ingest.streamlineplan.com/4509401138069504",
             environment=None,
             traces_sample_rate=.0,
             release=f"streamline-linux-installer@{os.getenv('SETUP_SCRIPT_VERSION', 'unknown')}",
-            send_default_pii=True
+            data_collection={
+                "user_info": True,
+                # Never send local variables: request bodies, headers and env lists here
+                # carry Git, Docker Hub, Cloudflare and Portainer secrets under keys that
+                # name-based filtering can't match (e.g. {"name": ..., "value": ...}).
+                "stack_frame_variables": False,
+            },
         )
+    except Exception as e:
+        print(f"{WARNING}Error reporting is disabled: {e}")
+
+def main():
+    try:
+        init_sentry()
 
         ensure_root()
 
@@ -431,6 +444,8 @@ def main():
     except requests.exceptions.HTTPError as e:
         print(f"{ERROR}HTTP error occurred: {e}")
         print(f"{ERROR}Response body: {e.response.text}")
+        sentry_sdk.capture_exception(e)
+        sentry_sdk.flush()
         sys.exit(1)
 
 
