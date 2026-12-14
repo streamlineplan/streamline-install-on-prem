@@ -26,6 +26,7 @@ services:
           - controller-backend
     volumes:
       - data:/server-data
+      - controller-secrets:/controller-secrets ## Portainer API token for the controller (created by the installer or by the controller itself)
     secrets:
       - portainer-password
     labels:
@@ -104,3 +105,6 @@ networks:
 volumes:
   data:
     name: ${STREAMLINE_VOLUME_NAME:-streamline-data-${FRONTEGG_ENVIRONMENT:?}}
+  controller-secrets:
+    name: streamline-controller-secrets
+
