@@ -30,6 +30,10 @@ TRAEFIK_ENV_PATH = "compose/traefik/default.env"
 
 PORTAINER_ADMIN_PASSWORD_FILE = f"/.portainer-admin-pwd.txt"
 PORTAINER_REGISTRY_NAME = "gmdhstreamline"
+PORTAINER_API_TOKEN_DESCRIPTION = "streamline-controller"
+CONTROLLER_SECRETS_VOLUME = "streamline-controller-secrets"
+CONTROLLER_API_TOKEN_FILE = "portainer-api-token"
+CONTROLLER_UID = 999
 
 LOCAL_PORTAINER_ENDPOINT_ID = None  # Will be set dynamically
 PORTAINER_ENDPOINT_CREATION_TYPE = 1
@@ -99,10 +103,53 @@ def authenticate_with_portainer(portainer_url, password):
     print(f"{SUCCESS}Successfully authenticated with Portainer API")
     return jwt_token
 
-def run_command(cmd, env={}):
+def create_controller_api_token(portainer_url, jwt_token, password):
+    """Create the Portainer API token for the controller (revoking its old tokens)."""
+    headers = {"Authorization": f"Bearer {jwt_token}"}
+
+    response = requests.get(f"{portainer_url}/api/users/me", headers=headers)
+    response.raise_for_status()
+    tokens_url = f"{portainer_url}/api/users/{response.json()['Id']}/tokens"
+
+    response = requests.get(tokens_url, headers=headers)
+    response.raise_for_status()
+    for token in response.json():
+        if token["description"] == PORTAINER_API_TOKEN_DESCRIPTION:
+            requests.delete(f"{tokens_url}/{token['id']}", headers=headers).raise_for_status()
+
+    response = requests.post(
+        tokens_url,
+        headers=headers,
+        json={"description": PORTAINER_API_TOKEN_DESCRIPTION, "password": password},
+    )
+    response.raise_for_status()
+    print(f"{SUCCESS}Portainer API token created for the controller")
+    return response.json()["rawAPIKey"]
+
+def write_controller_api_token(api_token):
+    """
+    Write the token into the controller's volume, owned by the controller user and readable
+    by it only. The token goes through stdin, so it isn't visible in the process list.
+    """
+    token_path = f"/controller-secrets/{CONTROLLER_API_TOKEN_FILE}"
+    run_command(
+        [
+            "docker", "run", "--rm", "-i",
+            "-v", f"{CONTROLLER_SECRETS_VOLUME}:/controller-secrets",
+            "alpine:3.20",
+            "sh", "-c",
+            f"cat > {token_path}"
+            f" && chown {CONTROLLER_UID}:{CONTROLLER_UID} /controller-secrets {token_path}"
+            f" && chmod 600 {token_path}",
+        ],
+        input=api_token,
+    )
+    print(f"{SUCCESS}Portainer API token saved for the controller")
+
+def run_command(cmd, env={}, input=None):
     """Run a command and handle exceptions, showing error output."""
     try:
-        result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=os.environ | env)
+        result = subprocess.run(cmd, check=True, capture_output=True, text=True, env=os.environ | env, input=input)
         return result
     except subprocess.CalledProcessError as e:
         print(f"{ERROR}Command '{e.cmd}' failed with return code {e.returncode}")
@@ -218,7 +265,7 @@ def setup_portainer(dockerhub_credentials):
 
     ensure_portainer_endpoint_exists(portainer_url, jwt_token)
     
-    return portainer_url, jwt_token
+    return portainer_url, jwt_token, password
 
 
 def env_file_to_portainer_json(env_file_path: str):
@@ -270,7 +317,7 @@ class EnvMapping:
     controller_env: str
     should_be_logged: bool
 
-def deploy_controller_stack(portainer_url, jwt_token):
+def deploy_controller_stack(portainer_url, jwt_token, portainer_password):
     """Deploy controller stack."""
     # Check if the stack already exists in Portainer
     print(f"Checking if controller stack already exists...")
@@ -306,6 +353,9 @@ def deploy_controller_stack(portainer_url, jwt_token):
         print(f"{SUCCESS}Existing stack deleted")
     else:
         print("Controller stack not found and will be deployed")
+
+    api_token = create_controller_api_token(portainer_url, jwt_token, portainer_password)
+    write_controller_api_token(api_token)
             
     envs = env_file_to_portainer_json(f"{INSTALLER_REPO_PATH}/compose/controller/default.env")
 
@@ -428,9 +478,9 @@ def main():
 
         dockerhub_credentials = get_dockerhub_credentials()
 
-        portainer_url, jwt_token = setup_portainer(dockerhub_credentials)
-        
-        deploy_controller_stack(portainer_url, jwt_token)
+        portainer_url, jwt_token, portainer_password = setup_portainer(dockerhub_credentials)
+
+        deploy_controller_stack(portainer_url, jwt_token, portainer_password)
 
         controller_frontend_path = get_controller_frontend_path()
         wait_for_controller_ready(f"http://{TRAEFIK_SERVICE_NAME}:{TRAEFIK_PORT}/{controller_frontend_path}")
