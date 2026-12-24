@@ -1,16 +1,5 @@
 name: streamline-app  ## controller does not use this name, it sets name manually.
 services:
-  cloudflared:
-    image: cloudflare/cloudflared:${CLOUDFLARED_VERSION:?}
-    restart: unless-stopped
-    command: tunnel --no-autoupdate run --token ${CLOUDFLARED_TOKEN:?}
-    deploy:
-      replicas: ${CLOUDFLARE_TUNNEL_REPLICAS:?}
-    networks:
-      streamline-network:
-        aliases:
-          - cloudflared
-
   # ENGINE_MCP_ARG is the whole --mcp-url flag, or empty. It has to disappear when MCP is
   # off: engines older than v2026-9-1-0 do not know the flag and refuse to start.
   engine:
@@ -51,7 +40,7 @@ services:
           - web
 
   # MCP server. Gives AI clients the engine's API as tools.
-  # Off by default, like cloudflared. The controller sets MCP_REPLICAS and MCP_PUBLIC_URL
+  # Off by default. The controller sets MCP_REPLICAS and MCP_PUBLIC_URL
   # together when the customer turns it on.
   mcp:
     # Defaults, not ${...:?}, so a stack whose env list predates MCP still renders.
@@ -79,6 +68,9 @@ services:
       STREAMLINE_STATE_DIR: /server-data/mcp/state
       FASTMCP_HOME: /server-data/mcp/fastmcp
       STREAMLINE_MCP_LOG_LEVEL: ${MCP_LOG_LEVEL:-INFO}
+      # The web's page-link catalog for the AI assistant, from the web service of this
+      # stack. An older web answers 404 and the assistant answers without page links.
+      STREAMLINE_UI_CATALOG: http://web:9982/ai-link-catalog.json
     volumes:
       - data:/server-data
     labels:
